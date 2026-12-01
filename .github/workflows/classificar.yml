@@ -1,0 +1,43 @@
+name: Classificar avaliações com Gemini
+
+# Roda sob demanda (aba Actions → Run workflow). Precisa do segredo
+# GEMINI_API_KEY em Settings → Secrets and variables → Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      quantidade:
+        description: "Quantidade de avaliações"
+        default: "600"
+
+permissions:
+  contents: write
+
+jobs:
+  classificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Baixar a base pública da Olist
+        run: |
+          git clone --depth 1 https://github.com/spdrio/Brazilian-E-Commerce-Public-Dataset-by-Olist /tmp/olist
+          mkdir -p data
+          cp /tmp/olist/files/olist_order_reviews_dataset.csv /tmp/olist/files/olist_orders_dataset.csv data/
+      - name: Classificar com Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: python -m src.classificador --n ${{ github.event.inputs.quantidade }}
+      - name: Métricas e gráficos
+        run: python -m src.analise
+      - name: Publicar resultados
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add resultados docs
+          git diff --cached --quiet || git commit -m "Resultados da classificação com Gemini"
+          git push
